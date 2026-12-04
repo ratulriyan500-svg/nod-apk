@@ -29,6 +29,12 @@ jobs:
           # 3) Favicon ICO from the official site
           if [ -z "$ok" ] && curl -fsL -o /tmp/icon.ico https://nod.n8n.io/favicon.ico; then
             convert /tmp/icon.ico /tmp/icon.png && ok=1 || true
+            # An ICO can hold several sizes; convert then writes icon-0.png, icon-1.png, ...
+            # instead of icon.png, so use the largest one in that case.
+            if [ -n "$ok" ] && [ ! -f /tmp/icon.png ]; then
+              best=$(ls -S /tmp/icon-*.png 2>/dev/null | head -n 1)
+              [ -n "$best" ] && mv "$best" /tmp/icon.png || ok=""
+            fi
           fi
           # 4) Search the user's own nod fork for an icon/logo PNG
           if [ -z "$ok" ]; then
