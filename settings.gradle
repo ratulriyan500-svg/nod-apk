@@ -1,1 +1,2 @@
-// placeholder - replaced by upload
+rootProject.name = "NodApp"
+include ':app'
