@@ -1,0 +1,68 @@
+name: Build Nod APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch Nod official icon
+        run: |
+          set -e
+          mkdir -p app/src/main/res/drawable-nodpi
+          ok=""
+          # 1) Apple touch icon from the official site
+          if curl -fsL -o /tmp/icon.png https://nod.n8n.io/apple-touch-icon.png; then ok=1; fi
+          # 2) Favicon PNG from the official site
+          if [ -z "$ok" ] && curl -fsL -o /tmp/icon.png https://nod.n8n.io/favicon.png; then ok=1; fi
+          # 3) Favicon ICO from the official site
+          if [ -z "$ok" ] && curl -fsL -o /tmp/icon.ico https://nod.n8n.io/favicon.ico; then
+            convert /tmp/icon.ico /tmp/icon.png && ok=1 || true
+          fi
+          # 4) Search the user's own nod fork for an icon/logo PNG
+          if [ -z "$ok" ]; then
+            path=$(curl -fsL "https://api.github.com/repos/ratulriyan500-svg/nod/git/trees/main?recursive=1" \
+              | grep -oE '"path": "[^"]*(icon|logo)[^"]*\.png"' | head -n 1 | sed 's/"path": "//; s/"$//') || true
+            if [ -n "$path" ]; then
+              curl -fsL -o /tmp/icon.png "https://raw.githubusercontent.com/ratulriyan500-svg/nod/main/$path" && ok=1 || true
+            fi
+          fi
+          if [ -z "$ok" ]; then echo "Could not fetch the official Nod icon from any source"; exit 1; fi
+          # Normalise to a 512x512 PNG with a little padding removed/kept as-is
+          convert /tmp/icon.png -resize 512x512 app/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+          identify app/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nod-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1
+          name: Nod APK v1
+          files: app/build/outputs/apk/debug/app-debug.apk
